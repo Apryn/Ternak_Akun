@@ -121,7 +121,7 @@ export default function AnalyticsPage() {
           <CardDescription>{data?.disclaimer}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={(e) => void handleRecord(e)} className="grid grid-cols-2 gap-3 md:grid-cols-7">
+          <form onSubmit={(e) => void handleRecord(e)} className="grid grid-cols-2 gap-3 md:grid-cols-8">
             <select
               required
               value={socialAccountId}
@@ -137,6 +137,7 @@ export default function AnalyticsPage() {
             <input type="number" min={0} value={likes} onChange={(e) => setLikes(e.target.value)} placeholder="Likes" className="rounded-md border border-border bg-background px-2.5 py-2 text-xs" />
             <input type="number" min={0} value={comments} onChange={(e) => setComments(e.target.value)} placeholder="Comments" className="rounded-md border border-border bg-background px-2.5 py-2 text-xs" />
             <input type="number" min={0} value={shares} onChange={(e) => setShares(e.target.value)} placeholder="Shares" className="rounded-md border border-border bg-background px-2.5 py-2 text-xs" />
+            <input type="number" min={0} value={followers} onChange={(e) => setFollowers(e.target.value)} placeholder="Followers" className="rounded-md border border-border bg-background px-2.5 py-2 text-xs" />
             <Button type="submit" size="sm">
               <Plus className="h-3.5 w-3.5 mr-1" />
               Save

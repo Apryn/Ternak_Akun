@@ -73,7 +73,16 @@ export class PublishingService {
       },
     });
     if (!job) throw new NotFoundException("Publishing job not found");
-    return job;
+    return {
+      ...job,
+      contentPost: {
+        ...job.contentPost,
+        mediaAssets: job.contentPost.mediaAssets.map((m) => ({
+          ...m,
+          sizeBytes: m.sizeBytes !== null ? Number(m.sizeBytes) : null,
+        })),
+      },
+    };
   }
 
   async schedulePublishing(actor: AuthenticatedPrincipal, dto: SchedulePublishingDto) {

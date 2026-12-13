@@ -116,7 +116,13 @@ export class ContentService {
       },
     });
     if (!post) throw new NotFoundException("Content post not found");
-    return post;
+    return {
+      ...post,
+      mediaAssets: post.mediaAssets.map((m) => ({
+        ...m,
+        sizeBytes: m.sizeBytes !== null ? Number(m.sizeBytes) : null,
+      })),
+    };
   }
 
   async createPost(actor: AuthenticatedPrincipal, dto: CreateContentPostDto) {

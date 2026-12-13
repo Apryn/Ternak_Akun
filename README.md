@@ -1,120 +1,72 @@
-# TERNAK AKUN
+# TERNAK AKUN — MVP Release Candidate 1.0
 
-**AAR Group · Internal Multi-Account TikTok Content Automation Platform**
+**Owner:** Internal AAR Group  
+**Target Scale:** 5–20 Internal TikTok Accounts  
+**Architecture:** TypeScript Strict Modular Monolith + BullMQ Background Workers (Windows Native Local Dev)
 
-Ternak Akun is an internal content automation platform built for managing 5–20 TikTok accounts with hybrid AI + video template production, scheduling, compliant platform publishing, and performance monitoring.
+---
 
-> **Compliance Notice:** Automated TikTok publishing is strictly gated behind `@ternak-akun/platform-adapters` until official TikTok OAuth, Content Posting API eligibility, app audit, privacy selection, and user consent requirements are verified. No moderation evasion, scraping, browser automation, or social password storage is implemented.
+## Overview
 
-## Repository Structure
+Ternak Akun is AAR Group's centralized internal platform for managing multiple TikTok accounts, defining niches and content strategies, generating AI-assisted content, managing media assets, scheduling content in `Asia/Jakarta` (WIB), coordinating compliant publishing workflows, and tracking source-tagged analytics and account health.
 
-```text
-ternak-akun/
-├── apps/
-│   ├── web/                  # Next.js App Router dark SaaS dashboard
-│   ├── api/                  # NestJS REST API + Swagger/OpenAPI (/docs)
-│   └── worker/               # Independent BullMQ background worker
-├── packages/
-│   ├── database/             # Prisma schema, migrations, PrismaClient (Single Source of Truth)
-│   ├── contracts/            # Shared Zod schemas & TypeScript contracts
-│   ├── config/               # Env validation, secret redaction, password & AES-256-GCM crypto
-│   ├── ai-engine/            # Provider-independent AI interface (+ Sprint 0 mock)
-│   ├── media-engine/         # FFmpeg & S3 storage abstractions (+ Sprint 0 mocks)
-│   └── platform-adapters/    # TikTok integration boundary (+ Sprint 0 mock)
-├── infrastructure/
-│   ├── docker/               # Optional container/deployment reference (not used in local dev)
-│   └── scripts/              # Native Windows service check script
-├── docs/
-│   ├── PRD.md
-│   ├── ARCHITECTURE.md
-│   ├── DATABASE.md
-│   ├── SECURITY.md
-│   ├── API.md
-│   └── SPRINTS.md
-├── .env.example
-├── docker-compose.yml        # Preserved as optional non-dev / deployment reference
-├── pnpm-workspace.yaml
-└── package.json
-```
+> **Compliance Notice:** Automated TikTok publishing is strictly gated behind official TikTok for Developers OAuth & Content Posting API audit approval. Until official credentials and audit approval are granted, real publishing remains disabled and the platform operates transparently in `MANUAL_WORKFLOW` mode with export-ready content packages and full audit trails. The platform never stores TikTok passwords, never scrapes, and never claims shadowban detection or ban immunity.
 
-## Prerequisites (Native Windows Development — No Docker / No WSL2)
+---
 
-Development runs natively on Windows without Docker Desktop or WSL2:
+## Feature Matrix (RC 1.0)
 
-- **Node.js** `>= 20` (tested on Node 24) + `corepack pnpm`
-- **PostgreSQL 16 Native** (Windows Service on `localhost:5432`)
-- **Memurai Developer** (Redis-compatible Windows Service on `localhost:6379`, `maxmemory-policy noeviction`)
+| Domain | Status | Notes |
+|---|---|---|
+| Authentication, Sessions & RBAC (`SUPER_ADMIN`, `ADMIN`, `OPERATOR`, `VIEWER`) | **READY** | scrypt hashing, HS256 JWT, PostgreSQL session revocation |
+| Dashboard & Account Management (5–20 accounts) | **READY** | Search, filter, sort, pagination, soft archive, bulk actions |
+| Niche, Content Pillar & Content Strategy | **READY** | Account-level strategies, reusable templates, relationship map |
+| AI Content Engine (10 capabilities) | **READY (MOCK / GEMINI)** | Uses `GeminiAiContentProvider` if `GEMINI_API_KEY` is set; otherwise transparent `MockAiContentProvider` (`isMock: true`) |
+| Content CMS & Calendar (`Asia/Jakarta`) | **READY** | Editor, revisions, variations, duplicate warning, approval workflow, Daily/Weekly/Monthly calendar |
+| Media Library & Video Engine | **READY (FALLBACK)** | Multipart upload, MIME/size/SHA-256 checks, local disk adapter; FFmpeg runs in worker with `FALLBACK_METADATA_ONLY` when binary absent |
+| TikTok Platform Adapter & Publishing Queue | **MANUAL MODE** | Strict eligibility gate, idempotency keys, export-ready packages, operator manual publish confirmation |
+| Analytics & Account Health | **READY** | Source-tagged (`OFFICIAL_API`, `MANUAL_ENTRY`, `INTERNAL_APP`), honest health diagnostics |
+| Audit Trail, Notifications & Settings | **READY** | Immutable audit log with secret redaction, in-app notifications, preferences, system settings |
 
-### Installing Native Services (PowerShell as Administrator)
+---
+
+## Quick Start (Windows Native — No Docker)
+
+Prerequisites: PostgreSQL 16 (`127.0.0.1:5432`), Memurai Developer 4.1.2 (`127.0.0.1:6379`), Node.js >= 20, pnpm 12.
 
 ```powershell
-# 1. Install PostgreSQL 16 Native
-winget install -e --id PostgreSQL.PostgreSQL.16
+# 1. Copy template to local .env and set your local DATABASE_URL / REDIS_URL
+Copy-Item .env.example .env
 
-# 2. Install Memurai Developer (Redis-compatible Windows Service)
-winget install -e --id Memurai.MemuraiDeveloper
+# 2. Install dependencies, run migrations, generate Prisma client, and seed roles + admin
+pnpm install
+node --env-file=.env packages/database/node_modules/prisma/build/index.js migrate deploy --schema=packages/database/prisma/schema.prisma
+pnpm db:generate
+pnpm build
+node --env-file=.env packages/database/dist/seed.js
+
+# 3. Run API, Worker, and Web locally
+pnpm dev:api
+pnpm dev:worker
+pnpm dev:web
 ```
 
-Create the local development database & role in PostgreSQL 16 (matching `.env.example`):
+- **Web UI:** `http://localhost:3000` (default dev admin: `admin@aargroup.local`)
+- **API:** `http://localhost:4000` (Swagger docs: `http://localhost:4000/docs`)
 
-```sql
-CREATE USER ternak_akun WITH PASSWORD 'ternak_akun_dev';
-CREATE DATABASE ternak_akun OWNER ternak_akun;
-```
+---
 
-Verify both Windows Services are running:
+## Documentation Index
 
-```powershell
-.\infrastructure\scripts\check-infra.ps1
-```
-
-> **Note on Docker Compose:** `docker-compose.yml` is preserved in the repository strictly as an optional reference for non-Windows or containerized environments. It is **not** used for local Windows development.
-
-## Local Setup
-
-1. **Copy environment template:**
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-   Ensure `.env` points to:
-   - `DATABASE_URL=postgresql://ternak_akun:ternak_akun_dev@localhost:5432/ternak_akun?schema=public`
-   - `REDIS_URL=redis://localhost:6379`
-2. **Install dependencies & build shared packages:**
-   ```powershell
-   corepack pnpm install
-   corepack pnpm --filter "./packages/*" build
-   ```
-3. **Generate Prisma client & apply migrations against native PostgreSQL:**
-   ```powershell
-   corepack pnpm --filter @ternak-akun/database db:generate
-   corepack pnpm --filter @ternak-akun/database db:migrate:deploy
-   corepack pnpm --filter @ternak-akun/database verify:live
-   ```
-4. **Verify live BullMQ integration against Memurai:**
-   ```powershell
-   corepack pnpm --filter @ternak-akun/worker verify:live
-   ```
-5. **Run applications locally (in separate terminals):**
-   ```powershell
-   corepack pnpm --filter @ternak-akun/api dev      # NestJS API on http://localhost:4000 (Swagger: /docs)
-   corepack pnpm --filter @ternak-akun/worker dev   # BullMQ Worker (5 queues)
-   corepack pnpm --filter @ternak-akun/web dev      # Next.js Dashboard on http://localhost:3000
-   ```
-
-## Quality & Verification Scripts
-
-```powershell
-corepack pnpm -r typecheck
-corepack pnpm exec eslint .
-corepack pnpm -r test
-corepack pnpm --filter "./apps/*" build
-```
-
-## Documentation
-
-- [Product Requirements (PRD)](./docs/PRD.md)
-- [System Architecture](./docs/ARCHITECTURE.md)
-- [Database Design & Migrations](./docs/DATABASE.md)
-- [Security & Compliance](./docs/SECURITY.md)
-- [API Reference](./docs/API.md)
-- [Sprint Roadmap (Sprint 0–8)](./docs/SPRINTS.md)
+- [PRD.md](docs/PRD.md)
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [DATABASE.md](docs/DATABASE.md)
+- [API.md](docs/API.md)
+- [SECURITY.md](docs/SECURITY.md)
+- [SPRINTS.md](docs/SPRINTS.md)
+- [LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md)
+- [TESTING.md](docs/TESTING.md)
+- [DEPLOYMENT.md](docs/DEPLOYMENT.md)
+- [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+- [IMPLEMENTATION_GAP_ANALYSIS.md](docs/IMPLEMENTATION_GAP_ANALYSIS.md)
+- [RELEASE_CANDIDATE_1.0_REPORT.md](docs/RELEASE_CANDIDATE_1.0_REPORT.md)

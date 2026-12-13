@@ -1,48 +1,51 @@
-# Database Design & Migration Strategy — TERNAK AKUN
+# TERNAK AKUN — Database Schema & Backup Guide (RC 1.0)
 
-The single source of truth for database schema and migrations is `packages/database/prisma/schema.prisma`.
+**Engine:** PostgreSQL 16.16 (Windows Native `127.0.0.1:5432`)  
+**ORM:** Prisma 6.19.3  
+**Schema Source:** [schema.prisma](file:///d:/Developer/Ternak_Akun/packages/database/prisma/schema.prisma)
 
-## 1. Initial Entity-Relationship Diagram (Sprint 0)
+---
 
-```mermaid
-erDiagram
-    User ||--o{ UserRole : has
-    Role ||--o{ UserRole : assigned_to
-    User ||--o{ ContentPost : creates
-    User ||--o{ AuditLog : performs
-    Niche ||--o{ SocialAccount : categorizes
-    Niche ||--o{ ContentPillar : defines
-    SocialAccount ||--o{ ContentPost : owns
-    SocialAccount ||--o{ PublishingJob : targets
-    ContentPillar ||--o{ ContentPost : classifies
-    ContentPost ||--o{ MediaAsset : attaches
-    ContentPost ||--o{ PublishingJob : dispatches
-    PublishingJob ||--o{ PublishingLog : records
+## Applied Migrations
+
+1. `20261210000000_init` — Sprint 0 core 11 tables
+2. `20261214000000_mvp_rc1` — Additive enum extensions (`ContentStatus`, `PublishingMode`, `MediaProcessingStatus`, `AiGenerationType`, `AiGenerationStatus`, `AnalyticsSource`, `NotificationType`)
+3. `20261214000001_mvp_rc1_tables` — Additive MVP columns & 9 new tables (20 application tables total + `_prisma_migrations`)
+
+---
+
+## 20 Application Tables
+
+| Group | Tables |
+|---|---|
+| **Auth & RBAC** | `users`, `roles`, `user_roles`, `user_sessions` |
+| **Accounts & Strategy** | `niches`, `content_pillars`, `social_accounts`, `social_account_tokens`, `content_strategies` |
+| **Content & AI** | `content_posts`, `content_revisions`, `ai_generations` |
+| **Media & Publishing** | `media_assets`, `publishing_jobs`, `publishing_logs` |
+| **Analytics & Governance** | `analytics_snapshots`, `notifications`, `notification_preferences`, `system_settings`, `audit_logs` |
+
+---
+
+## Seeding Development Data
+
+Idempotent seed script ([seed.ts](file:///d:/Developer/Ternak_Akun/packages/database/src/seed.ts)) seeds the 4 canonical roles (`SUPER_ADMIN`, `ADMIN`, `OPERATOR`, `VIEWER`), initial Super Admin (`admin@aargroup.local`), notification preferences, and 5 default system settings:
+
+```powershell
+node --env-file=.env packages/database/dist/seed.js
 ```
 
-## 2. Core Tables (11 Models)
+---
 
-- `users`, `roles`, `user_roles` — Internal operator identity and RBAC.
-- `niches`, `content_pillars` — Content taxonomy for 5–20 accounts.
-- `social_accounts` — Managed TikTok accounts with `AccountStatus` and `PublishingEligibilityStatus` (`NOT_CONNECTED`, `CONNECTED`, `PUBLISHING_ELIGIBLE`). Never stores social passwords.
-- `content_posts` — Content lifecycle from `IDEA` to `PUBLISHED`.
-- `media_assets` — S3 object metadata, checksums, and video duration.
-- `publishing_jobs` — Idempotent (`idempotency_key` unique) publishing execution records.
-- `publishing_logs` — Granular per-job audit/execution trace.
-- `audit_logs` — Immutable security and operational audit trail.
+## Backup & Restore (Windows Native PostgreSQL 16)
 
-## 3. Conventions
+### Backup
+```powershell
+powershell -ExecutionPolicy Bypass -File infrastructure\scripts\backup-db.ps1
+```
+Produces a plain-SQL dump in `storage\backups\ternak_akun_YYYYMMDD_HHMMSS.sql` (excluded from Git via `.gitignore`).
 
-- **Primary Keys:** UUID (`@id @default(uuid()) @db.Uuid`).
-- **Timestamps:** `created_at` (`@default(now())`) and `updated_at` (`@updatedAt`) on every table.
-- **Deletion Policies:** Explicit `onDelete` (`Cascade` for join/log tables, `Restrict` for core business integrity, `SetNull` for optional references).
-- **Indexing:** Indexed on foreign keys, status enums, `scheduled_for`, and audit lookup fields.
-- **Controlled Statuses:** Strictly enforced via PostgreSQL native enums.
-
-## 4. Migration Strategy
-
-1. Edit `packages/database/prisma/schema.prisma`.
-2. Validate schema: `pnpm db:validate`.
-3. Create development migration: `pnpm db:migrate:dev --name <descriptive_name>`.
-4. Regenerate client: `pnpm db:generate`.
-5. In staging/production, apply only reviewed SQL migrations via `pnpm db:migrate:deploy` (never `db push`).
+### Restore (Target Fresh/Staging Database)
+```powershell
+powershell -ExecutionPolicy Bypass -File infrastructure\scripts\restore-db.ps1 -BackupFile "storage\backups\ternak_akun_YYYYMMDD_HHMMSS.sql"
+```
+Never run restore against a populated database without taking a fresh backup first.

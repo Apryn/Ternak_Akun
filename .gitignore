@@ -37,3 +37,6 @@ Thumbs.db
 
 # Prisma generated artifacts
 packages/database/src/generated/
+
+# Local media uploads and database backups
+storage/
