@@ -6,10 +6,12 @@ import type {
   QueueHealthResponse,
 } from "@ternak-akun/contracts";
 import { AppConfigService } from "../config/config.service";
+import { Public } from "../auth/rbac.boundary";
 import { DatabaseService } from "../database/database.service";
 import { QueueService } from "../queue/queue.service";
 
 @ApiTags("Health")
+@Public()
 @Controller("health")
 export class HealthController {
   constructor(

@@ -99,3 +99,97 @@ export function decryptSecret(ciphertext: string, encryptionKey: string): string
   const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
   return decrypted.toString("utf8");
 }
+
+export function sha256Hex(input: string | Buffer): string {
+  return crypto.createHash("sha256").update(input).digest("hex");
+}
+
+export interface JwtTokenPayload {
+  sub: string;
+  email: string;
+  roles: string[];
+  sid: string;
+  iat: number;
+  exp: number;
+}
+
+function base64UrlEncode(input: string | Buffer): string {
+  return Buffer.from(input)
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function base64UrlDecode(input: string): string {
+  const padded = input.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (input.length % 4)) % 4);
+  return Buffer.from(padded, "base64").toString("utf8");
+}
+
+/**
+ * Signs an HS256 JWT token using Node.js native crypto with zero external dependencies.
+ */
+export function signJwt(
+  payload: Omit<JwtTokenPayload, "iat" | "exp">,
+  secret: string,
+  expiresInSeconds = 60 * 60 * 12,
+): { token: string; expiresAt: Date } {
+  const now = Math.floor(Date.now() / 1000);
+  const fullPayload: JwtTokenPayload = {
+    ...payload,
+    iat: now,
+    exp: now + expiresInSeconds,
+  };
+  const headerB64 = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const payloadB64 = base64UrlEncode(JSON.stringify(fullPayload));
+  const signingInput = `${headerB64}.${payloadB64}`;
+  const signature = crypto
+    .createHmac("sha256", secret)
+    .update(signingInput)
+    .digest("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+  return {
+    token: `${signingInput}.${signature}`,
+    expiresAt: new Date(fullPayload.exp * 1000),
+  };
+}
+
+/**
+ * Verifies an HS256 JWT token using constant-time HMAC comparison and expiration check.
+ */
+export function verifyJwt(token: string, secret: string): JwtTokenPayload | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, sigB64] = parts;
+  if (!headerB64 || !payloadB64 || !sigB64) return null;
+
+  const signingInput = `${headerB64}.${payloadB64}`;
+  const expectedSig = crypto
+    .createHmac("sha256", secret)
+    .update(signingInput)
+    .digest("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+
+  const sigBuf = Buffer.from(sigB64, "utf8");
+  const expectedBuf = Buffer.from(expectedSig, "utf8");
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(base64UrlDecode(payloadB64)) as JwtTokenPayload;
+    if (!parsed.sub || !parsed.sid || typeof parsed.exp !== "number") {
+      return null;
+    }
+    if (Math.floor(Date.now() / 1000) >= parsed.exp) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}

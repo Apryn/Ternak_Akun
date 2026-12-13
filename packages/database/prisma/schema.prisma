@@ -29,16 +29,22 @@ enum PublishingEligibilityStatus {
 }
 
 enum ContentStatus {
+  DRAFT
   IDEA
   GENERATING
+  AI_GENERATED
   GENERATED
+  EDITING
+  PENDING_APPROVAL
   QC_PENDING
   APPROVED
   SCHEDULED
+  PROCESSING
   PUBLISHED
   FAILED
   REJECTED
   CANCELLED
+  ARCHIVED
 }
 
 enum PublishingStatus {
@@ -50,6 +56,12 @@ enum PublishingStatus {
   CANCELLED
 }
 
+enum PublishingMode {
+  OFFICIAL_API
+  MANUAL_WORKFLOW
+  EXPORT_ONLY
+}
+
 enum MediaAssetType {
   VIDEO
   AUDIO
@@ -58,31 +70,87 @@ enum MediaAssetType {
   TEMPLATE
 }
 
+enum MediaProcessingStatus {
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+  FALLBACK_METADATA_ONLY
+}
+
 enum PublishingLogLevel {
   INFO
   WARN
   ERROR
 }
 
+enum AiGenerationType {
+  IDEA
+  SCRIPT
+  CAPTION
+  HOOK
+  CTA
+  HASHTAGS
+  VARIATION
+  CALENDAR
+  QUALITY_REVIEW
+  POLICY_CHECK
+}
+
+enum AiGenerationStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  APPROVED
+  REJECTED
+}
+
+enum AnalyticsSource {
+  OFFICIAL_API
+  MANUAL_ENTRY
+  INTERNAL_APP
+}
+
+enum NotificationType {
+  INFO
+  WARNING
+  ERROR
+  APPROVAL
+  PUBLISHING
+  AUTH_EXPIRY
+}
+
 // =============================================================================
-// Core Sprint 0 Models (Minimal Foundation — Single Source of Truth)
+// Core & MVP RC 1.0 Models
 // =============================================================================
 
 model User {
-  id           String    @id @default(uuid()) @db.Uuid
-  email        String    @unique @db.VarChar(255)
-  fullName     String    @map("full_name") @db.VarChar(120)
-  passwordHash String    @map("password_hash") @db.Text
-  isActive     Boolean   @default(true) @map("is_active")
-  lastLoginAt  DateTime? @map("last_login_at")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  id               String    @id @default(uuid()) @db.Uuid
+  email            String    @unique @db.VarChar(255)
+  fullName         String    @map("full_name") @db.VarChar(120)
+  organizationName String    @default("AAR Group") @map("organization_name") @db.VarChar(120)
+  passwordHash     String    @map("password_hash") @db.Text
+  isActive         Boolean   @default(true) @map("is_active")
+  lastLoginAt      DateTime? @map("last_login_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  roles            UserRole[]
-  authoredContents ContentPost[] @relation("ContentPostCreatedBy")
-  auditLogs        AuditLog[]    @relation("AuditLogActor")
+  roles                  UserRole[]
+  sessions               UserSession[]
+  ownedAccounts          SocialAccount[]        @relation("SocialAccountOwner")
+  authoredContents       ContentPost[]          @relation("ContentPostCreatedBy")
+  approvedContents       ContentPost[]          @relation("ContentPostApprovedBy")
+  contentRevisions       ContentRevision[]      @relation("ContentRevisionActor")
+  uploadedMediaAssets    MediaAsset[]           @relation("MediaAssetUploadedBy")
+  aiGenerations          AiGeneration[]         @relation("AiGenerationActor")
+  contentStrategies      ContentStrategy[]      @relation("ContentStrategyActor")
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
+  auditLogs              AuditLog[]             @relation("AuditLogActor")
 
   @@index([isActive])
+  @@index([organizationName])
   @@map("users")
 }
 
@@ -115,6 +183,24 @@ model UserRole {
   @@map("user_roles")
 }
 
+model UserSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(128)
+  ipAddress String?   @map("ip_address") @db.VarChar(64)
+  userAgent String?   @map("user_agent") @db.VarChar(255)
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
 model Niche {
   id          String   @id @default(uuid()) @db.Uuid
   name        String   @unique @db.VarChar(100)
@@ -124,8 +210,11 @@ model Niche {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  accounts       SocialAccount[]
-  contentPillars ContentPillar[]
+  accounts          SocialAccount[]
+  contentPillars    ContentPillar[]
+  contentPosts      ContentPost[]
+  contentStrategies ContentStrategy[]
+  aiGenerations     AiGeneration[]
 
   @@index([isActive])
   @@map("niches")
@@ -140,8 +229,10 @@ model ContentPillar {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  niche        Niche         @relation(fields: [nicheId], references: [id], onDelete: Restrict)
-  contentPosts ContentPost[]
+  niche             Niche             @relation(fields: [nicheId], references: [id], onDelete: Restrict)
+  contentPosts      ContentPost[]
+  contentStrategies ContentStrategy[]
+  aiGenerations     AiGeneration[]
 
   @@unique([nicheId, name])
   @@index([nicheId])
@@ -149,7 +240,7 @@ model ContentPillar {
 }
 
 /// Social account registry. Never stores plaintext passwords.
-/// Future OAuth tokens will be stored encrypted in a dedicated token boundary.
+/// OAuth tokens are stored encrypted in SocialAccountToken via AES-256-GCM.
 model SocialAccount {
   id                    String                      @id @default(uuid()) @db.Uuid
   platform              SocialPlatform              @default(TIKTOK)
@@ -159,82 +250,238 @@ model SocialAccount {
   status                AccountStatus               @default(DISCONNECTED)
   publishingEligibility PublishingEligibilityStatus @default(NOT_CONNECTED) @map("publishing_eligibility")
   nicheId               String?                     @map("niche_id") @db.Uuid
+  ownerId               String?                     @map("owner_id") @db.Uuid
+  internalNotes         String?                     @map("internal_notes") @db.Text
+  healthSummary         String?                     @map("health_summary") @db.Text
+  lastSyncedAt          DateTime?                   @map("last_synced_at")
+  archivedAt            DateTime?                   @map("archived_at")
   createdAt             DateTime                    @default(now()) @map("created_at")
   updatedAt             DateTime                    @updatedAt @map("updated_at")
 
-  niche          Niche?          @relation(fields: [nicheId], references: [id], onDelete: SetNull)
-  contentPosts   ContentPost[]
-  publishingJobs PublishingJob[]
+  niche              Niche?              @relation(fields: [nicheId], references: [id], onDelete: SetNull)
+  owner              User?               @relation("SocialAccountOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  tokenVault         SocialAccountToken?
+  strategies         ContentStrategy[]
+  contentPosts       ContentPost[]
+  publishingJobs     PublishingJob[]
+  analyticsSnapshots AnalyticsSnapshot[]
+  aiGenerations      AiGeneration[]
 
   @@unique([platform, handle])
   @@unique([platform, externalAccountId])
   @@index([status])
   @@index([publishingEligibility])
   @@index([nicheId])
+  @@index([ownerId])
+  @@index([archivedAt])
   @@map("social_accounts")
 }
 
-model ContentPost {
-  id              String        @id @default(uuid()) @db.Uuid
-  socialAccountId String        @map("social_account_id") @db.Uuid
-  contentPillarId String?       @map("content_pillar_id") @db.Uuid
-  createdById     String?       @map("created_by_id") @db.Uuid
-  title           String        @db.VarChar(255)
-  scriptText      String?       @map("script_text") @db.Text
-  caption         String?       @db.Text
-  status          ContentStatus @default(IDEA)
-  scheduledFor    DateTime?     @map("scheduled_for")
-  publishedAt     DateTime?     @map("published_at")
-  createdAt       DateTime      @default(now()) @map("created_at")
-  updatedAt       DateTime      @updatedAt @map("updated_at")
+model SocialAccountToken {
+  id                    String    @id @default(uuid()) @db.Uuid
+  socialAccountId       String    @unique @map("social_account_id") @db.Uuid
+  encryptedAccessToken  String    @map("encrypted_access_token") @db.Text
+  encryptedRefreshToken String?   @map("encrypted_refresh_token") @db.Text
+  scopes                String[]  @default([])
+  tokenType             String    @default("Bearer") @map("token_type") @db.VarChar(32)
+  expiresAt             DateTime? @map("expires_at")
+  refreshExpiresAt      DateTime? @map("refresh_expires_at")
+  lastRefreshedAt       DateTime? @map("last_refreshed_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
 
-  socialAccount  SocialAccount   @relation(fields: [socialAccountId], references: [id], onDelete: Restrict)
-  contentPillar  ContentPillar?  @relation(fields: [contentPillarId], references: [id], onDelete: SetNull)
-  createdBy      User?           @relation("ContentPostCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  mediaAssets    MediaAsset[]
-  publishingJobs PublishingJob[]
+  socialAccount SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("social_account_tokens")
+}
+
+model ContentStrategy {
+  id                String   @id @default(uuid()) @db.Uuid
+  name              String   @db.VarChar(150)
+  isTemplate        Boolean  @default(false) @map("is_template")
+  socialAccountId   String?  @map("social_account_id") @db.Uuid
+  nicheId           String?  @map("niche_id") @db.Uuid
+  contentPillarId   String?  @map("content_pillar_id") @db.Uuid
+  targetAudience    String   @map("target_audience") @db.Text
+  toneOfVoice       String   @map("tone_of_voice") @db.VarChar(150)
+  brandGuidelines   String?  @map("brand_guidelines") @db.Text
+  contentObjectives String?  @map("content_objectives") @db.Text
+  contentFormats    String[] @default([]) @map("content_formats")
+  keywords          String[] @default([])
+  hashtags          String[] @default([])
+  language          String   @default("id") @db.VarChar(16)
+  createdById       String?  @map("created_by_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  socialAccount SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  niche         Niche?         @relation(fields: [nicheId], references: [id], onDelete: SetNull)
+  contentPillar ContentPillar? @relation(fields: [contentPillarId], references: [id], onDelete: SetNull)
+  createdBy     User?          @relation("ContentStrategyActor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([isTemplate])
+  @@index([socialAccountId])
+  @@index([nicheId])
+  @@map("content_strategies")
+}
+
+model ContentPost {
+  id               String        @id @default(uuid()) @db.Uuid
+  socialAccountId  String        @map("social_account_id") @db.Uuid
+  nicheId          String?       @map("niche_id") @db.Uuid
+  contentPillarId  String?       @map("content_pillar_id") @db.Uuid
+  parentPostId     String?       @map("parent_post_id") @db.Uuid
+  createdById      String?       @map("created_by_id") @db.Uuid
+  approvedById     String?       @map("approved_by_id") @db.Uuid
+  approvedAt       DateTime?     @map("approved_at")
+  title            String        @db.VarChar(255)
+  hookText         String?       @map("hook_text") @db.Text
+  scriptText       String?       @map("script_text") @db.Text
+  ctaText          String?       @map("cta_text") @db.Text
+  caption          String?       @db.Text
+  hashtags         String[]      @default([])
+  contentFormat    String?       @map("content_format") @db.VarChar(64)
+  language         String        @default("id") @db.VarChar(16)
+  variationLabel   String?       @map("variation_label") @db.VarChar(80)
+  duplicateWarning String?       @map("duplicate_warning") @db.Text
+  isAiGenerated    Boolean       @default(false) @map("is_ai_generated")
+  status           ContentStatus @default(DRAFT)
+  scheduledFor     DateTime?     @map("scheduled_for")
+  publishedAt      DateTime?     @map("published_at")
+  archivedAt       DateTime?     @map("archived_at")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  socialAccount      SocialAccount       @relation(fields: [socialAccountId], references: [id], onDelete: Restrict)
+  niche              Niche?              @relation(fields: [nicheId], references: [id], onDelete: SetNull)
+  contentPillar      ContentPillar?      @relation(fields: [contentPillarId], references: [id], onDelete: SetNull)
+  parentPost         ContentPost?        @relation("ContentPostVariations", fields: [parentPostId], references: [id], onDelete: SetNull)
+  variations         ContentPost[]       @relation("ContentPostVariations")
+  createdBy          User?               @relation("ContentPostCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy         User?               @relation("ContentPostApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  mediaAssets        MediaAsset[]
+  publishingJobs     PublishingJob[]
+  revisions          ContentRevision[]
+  analyticsSnapshots AnalyticsSnapshot[]
+  aiGenerations      AiGeneration[]
 
   @@index([socialAccountId])
+  @@index([nicheId])
+  @@index([parentPostId])
   @@index([status])
   @@index([scheduledFor])
   @@map("content_posts")
 }
 
+model ContentRevision {
+  id            String   @id @default(uuid()) @db.Uuid
+  contentPostId String   @map("content_post_id") @db.Uuid
+  version       Int
+  changedById   String?  @map("changed_by_id") @db.Uuid
+  changeSummary String?  @map("change_summary") @db.VarChar(255)
+  snapshot      Json
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  contentPost ContentPost @relation(fields: [contentPostId], references: [id], onDelete: Cascade)
+  changedBy   User?       @relation("ContentRevisionActor", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@unique([contentPostId, version])
+  @@index([contentPostId])
+  @@map("content_revisions")
+}
+
 model MediaAsset {
-  id              String         @id @default(uuid()) @db.Uuid
-  contentPostId   String?        @map("content_post_id") @db.Uuid
-  assetType       MediaAssetType @map("asset_type")
-  storageBucket   String         @map("storage_bucket") @db.VarChar(128)
-  storageKey      String         @unique @map("storage_key") @db.VarChar(512)
-  mimeType        String         @map("mime_type") @db.VarChar(128)
-  sizeBytes       BigInt?        @map("size_bytes")
-  durationSeconds Int?           @map("duration_seconds")
-  checksumSha256  String?        @map("checksum_sha256") @db.VarChar(64)
-  createdAt       DateTime       @default(now()) @map("created_at")
-  updatedAt       DateTime       @updatedAt @map("updated_at")
+  id               String                @id @default(uuid()) @db.Uuid
+  contentPostId    String?               @map("content_post_id") @db.Uuid
+  uploadedById     String?               @map("uploaded_by_id") @db.Uuid
+  assetType        MediaAssetType        @map("asset_type")
+  originalFilename String?               @map("original_filename") @db.VarChar(255)
+  storageBucket    String                @map("storage_bucket") @db.VarChar(128)
+  storageKey       String                @unique @map("storage_key") @db.VarChar(512)
+  thumbnailKey     String?               @map("thumbnail_key") @db.VarChar(512)
+  mimeType         String                @map("mime_type") @db.VarChar(128)
+  sizeBytes        BigInt?               @map("size_bytes")
+  durationSeconds  Int?                  @map("duration_seconds")
+  width            Int?
+  height           Int?
+  checksumSha256   String?               @map("checksum_sha256") @db.VarChar(64)
+  processingStatus MediaProcessingStatus @default(UPLOADED) @map("processing_status")
+  processingError  String?               @map("processing_error") @db.Text
+  metadata         Json?
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
 
   contentPost ContentPost? @relation(fields: [contentPostId], references: [id], onDelete: SetNull)
+  uploadedBy  User?        @relation("MediaAssetUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
 
   @@index([contentPostId])
+  @@index([uploadedById])
   @@index([assetType])
+  @@index([processingStatus])
   @@map("media_assets")
 }
 
+model AiGeneration {
+  id               String             @id @default(uuid()) @db.Uuid
+  type             AiGenerationType
+  status           AiGenerationStatus @default(PENDING)
+  provider         String             @db.VarChar(64)
+  model            String?            @db.VarChar(80)
+  promptVersion    String             @default("v1.0.0") @map("prompt_version") @db.VarChar(32)
+  isMock           Boolean            @default(true) @map("is_mock")
+  socialAccountId  String?            @map("social_account_id") @db.Uuid
+  nicheId          String?            @map("niche_id") @db.Uuid
+  contentPillarId  String?            @map("content_pillar_id") @db.Uuid
+  contentPostId    String?            @map("content_post_id") @db.Uuid
+  createdById      String?            @map("created_by_id") @db.Uuid
+  inputContext     Json               @map("input_context")
+  outputData       Json?              @map("output_data")
+  promptTokens     Int?               @map("prompt_tokens")
+  completionTokens Int?               @map("completion_tokens")
+  estimatedCostUsd Float?             @map("estimated_cost_usd")
+  latencyMs        Int?               @map("latency_ms")
+  errorMessage     String?            @map("error_message") @db.Text
+  queueJobId       String?            @map("queue_job_id") @db.VarChar(128)
+  approvedAt       DateTime?          @map("approved_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  socialAccount SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  niche         Niche?         @relation(fields: [nicheId], references: [id], onDelete: SetNull)
+  contentPillar ContentPillar? @relation(fields: [contentPillarId], references: [id], onDelete: SetNull)
+  contentPost   ContentPost?   @relation(fields: [contentPostId], references: [id], onDelete: SetNull)
+  createdBy     User?          @relation("AiGenerationActor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([type])
+  @@index([status])
+  @@index([socialAccountId])
+  @@index([createdById])
+  @@index([createdAt])
+  @@map("ai_generations")
+}
+
 model PublishingJob {
-  id                String           @id @default(uuid()) @db.Uuid
-  contentPostId     String           @map("content_post_id") @db.Uuid
-  socialAccountId   String           @map("social_account_id") @db.Uuid
-  idempotencyKey    String           @unique @map("idempotency_key") @db.VarChar(128)
-  queueJobId        String?          @map("queue_job_id") @db.VarChar(128)
-  status            PublishingStatus @default(PENDING)
-  attemptCount      Int              @default(0) @map("attempt_count")
-  scheduledFor      DateTime?        @map("scheduled_for")
-  startedAt         DateTime?        @map("started_at")
-  completedAt       DateTime?        @map("completed_at")
-  externalPublishId String?          @map("external_publish_id") @db.VarChar(128)
-  lastError         String?          @map("last_error") @db.Text
-  createdAt         DateTime         @default(now()) @map("created_at")
-  updatedAt         DateTime         @updatedAt @map("updated_at")
+  id                  String           @id @default(uuid()) @db.Uuid
+  contentPostId       String           @map("content_post_id") @db.Uuid
+  socialAccountId     String           @map("social_account_id") @db.Uuid
+  idempotencyKey      String           @unique @map("idempotency_key") @db.VarChar(128)
+  queueJobId          String?          @map("queue_job_id") @db.VarChar(128)
+  mode                PublishingMode   @default(MANUAL_WORKFLOW)
+  status              PublishingStatus @default(PENDING)
+  attemptCount        Int              @default(0) @map("attempt_count")
+  userConsentRecorded Boolean          @default(false) @map("user_consent_recorded")
+  privacyLevel        String?          @map("privacy_level") @db.VarChar(64)
+  scheduledFor        DateTime?        @map("scheduled_for")
+  startedAt           DateTime?        @map("started_at")
+  completedAt         DateTime?        @map("completed_at")
+  externalPublishId   String?          @map("external_publish_id") @db.VarChar(128)
+  manualPublishedById String?          @map("manual_published_by_id") @db.Uuid
+  manualNotes         String?          @map("manual_notes") @db.Text
+  exportPackage       Json?            @map("export_package")
+  lastError           String?          @map("last_error") @db.Text
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
 
   contentPost   ContentPost     @relation(fields: [contentPostId], references: [id], onDelete: Restrict)
   socialAccount SocialAccount   @relation(fields: [socialAccountId], references: [id], onDelete: Restrict)
@@ -262,6 +509,81 @@ model PublishingLog {
   @@index([level])
   @@index([createdAt])
   @@map("publishing_logs")
+}
+
+model AnalyticsSnapshot {
+  id              String          @id @default(uuid()) @db.Uuid
+  socialAccountId String          @map("social_account_id") @db.Uuid
+  contentPostId   String?         @map("content_post_id") @db.Uuid
+  source          AnalyticsSource @default(MANUAL_ENTRY)
+  recordedAt      DateTime        @default(now()) @map("recorded_at")
+  views           Int             @default(0)
+  likes           Int             @default(0)
+  comments        Int             @default(0)
+  shares          Int             @default(0)
+  followers       Int             @default(0)
+  engagementRate  Float?          @map("engagement_rate")
+  notes           String?         @db.Text
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  socialAccount SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  contentPost   ContentPost?  @relation(fields: [contentPostId], references: [id], onDelete: SetNull)
+
+  @@index([socialAccountId])
+  @@index([contentPostId])
+  @@index([source])
+  @@index([recordedAt])
+  @@map("analytics_snapshots")
+}
+
+model Notification {
+  id         String           @id @default(uuid()) @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  type       NotificationType @default(INFO)
+  title      String           @db.VarChar(160)
+  message    String           @db.Text
+  entityType String?          @map("entity_type") @db.VarChar(80)
+  entityId   String?          @map("entity_id") @db.VarChar(128)
+  isRead     Boolean          @default(false) @map("is_read")
+  readAt     DateTime?        @map("read_at")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @unique @map("user_id") @db.Uuid
+  inAppEnabled       Boolean  @default(true) @map("in_app_enabled")
+  publishingAlerts   Boolean  @default(true) @map("publishing_alerts")
+  approvalAlerts     Boolean  @default(true) @map("approval_alerts")
+  authExpiryAlerts   Boolean  @default(true) @map("auth_expiry_alerts")
+  aiCompletionAlerts Boolean  @default(true) @map("ai_completion_alerts")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+model SystemSetting {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique @db.VarChar(120)
+  category    String   @db.VarChar(64)
+  value       Json
+  isSensitive Boolean  @default(false) @map("is_sensitive")
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([category])
+  @@map("system_settings")
 }
 
 model AuditLog {
