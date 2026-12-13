@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ternak-akun-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ternak_akun
+      POSTGRES_PASSWORD: ternak_akun_dev
+      POSTGRES_DB: ternak_akun
+    ports:
+      - "5432:5432"
+    volumes:
+      - ternak_akun_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ternak_akun -d ternak_akun"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: ternak-akun-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - ternak_akun_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  ternak_akun_pgdata:
+  ternak_akun_redisdata:

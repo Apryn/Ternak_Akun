@@ -1,0 +1,41 @@
+{
+  "name": "ternak-akun",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TERNAK AKUN — Internal Multi-Account TikTok Content Automation Platform (AAR Group)",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter \"@ternak-akun/api\" --filter \"@ternak-akun/web\" --filter \"@ternak-akun/worker\" dev",
+    "dev:web": "pnpm --filter @ternak-akun/web dev",
+    "dev:api": "pnpm --filter @ternak-akun/api dev",
+    "dev:worker": "pnpm --filter @ternak-akun/worker dev",
+    "build": "pnpm --filter \"./packages/*\" build && pnpm --filter \"./apps/*\" build",
+    "build:packages": "pnpm --filter \"./packages/*\" build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml}\"",
+    "test": "pnpm -r test",
+    "db:generate": "pnpm --filter @ternak-akun/database db:generate",
+    "db:validate": "pnpm --filter @ternak-akun/database db:validate",
+    "db:migrate:dev": "pnpm --filter @ternak-akun/database db:migrate:dev",
+    "db:migrate:deploy": "pnpm --filter @ternak-akun/database db:migrate:deploy",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs -f"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.24.0",
+    "@types/node": "^22.14.0",
+    "eslint": "^9.24.0",
+    "eslint-config-prettier": "^10.1.2",
+    "globals": "^16.0.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.29.0",
+    "vitest": "^3.1.1"
+  }
+}
