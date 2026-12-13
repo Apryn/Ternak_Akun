@@ -1,0 +1,27 @@
+{
+  "name": "@ternak-akun/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:job": "tsx src/enqueue-test-job.ts",
+    "verify:live": "tsx src/verify-bullmq-live.ts"
+  },
+  "dependencies": {
+    "@ternak-akun/config": "workspace:*",
+    "@ternak-akun/contracts": "workspace:*",
+    "bullmq": "^5.49.0",
+    "ioredis": "^5.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1"
+  }
+}
