@@ -89,6 +89,31 @@ export default function OverviewPage() {
         </div>
       ) : null}
 
+      <Card className="border-primary/30 bg-primary/5">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Alur Kerja Cepat (4 Langkah)</CardTitle>
+          <CardDescription>Ikuti urutan ini setiap kali membuat konten baru — klik langsung langkahnya:</CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Link href="/accounts" className="rounded-md border border-border/80 bg-background/80 p-3 hover:border-primary/60 transition-colors">
+            <p className="text-xs font-semibold text-primary">1. Akun TikTok</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Daftarkan akun TikTok yang dikelola</p>
+          </Link>
+          <Link href="/ai-engine" className="rounded-md border border-border/80 bg-background/80 p-3 hover:border-primary/60 transition-colors">
+            <p className="text-xs font-semibold text-primary">2. Buat Konten AI</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Generate ide, script, dan caption dengan Gemini</p>
+          </Link>
+          <Link href="/content-library" className="rounded-md border border-border/80 bg-background/80 p-3 hover:border-primary/60 transition-colors">
+            <p className="text-xs font-semibold text-primary">3. Review &amp; Approve</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Edit draft lalu setujui konten siap tayang</p>
+          </Link>
+          <Link href="/scheduler" className="rounded-md border border-border/80 bg-background/80 p-3 hover:border-primary/60 transition-colors">
+            <p className="text-xs font-semibold text-primary">4. Jadwalkan &amp; Posting</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Atur tanggal WIB &amp; salin paket posting</p>
+          </Link>
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-7">
         {loading
           ? Array.from({ length: 7 }).map((_, i) => (

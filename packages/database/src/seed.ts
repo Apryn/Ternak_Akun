@@ -114,7 +114,7 @@ export async function runSeed(): Promise<{
         category: "ai",
         value: {
           activeProvider: process.env.GEMINI_API_KEY ? "gemini" : "mock-ai-provider",
-          defaultModel: "gemini-2.0-flash",
+          defaultModel: "gemini-2.5-flash",
           timeoutMs: 25000,
           maxRetries: 2,
           rateLimitPerMinute: 30,

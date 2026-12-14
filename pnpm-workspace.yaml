@@ -6,6 +6,8 @@ allowBuilds:
   "@prisma/client": true
   "@prisma/engines": true
   "esbuild": true
+  "ffmpeg-static": true
+  "msedge-tts": true
   "msgpackr-extract": true
   "prisma": true
   "@scarf/scarf": false

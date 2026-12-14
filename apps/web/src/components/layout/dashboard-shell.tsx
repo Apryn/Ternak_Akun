@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, Menu, ShieldCheck, X } from "lucide-react";
+import { ChevronDown, ChevronRight, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const isSecondaryActive = SECONDARY_NAV_ITEMS.some((i) => pathname.startsWith(i.href));
+  const [showMoreMenu, setShowMoreMenu] = useState(isSecondaryActive);
   const { user, loading, logout } = useAuth();
 
   if (pathname === "/login") {
@@ -82,10 +84,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Primary Navigation">
           {renderLinks(NAV_ITEMS)}
-          <div className="pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-            Workspace Modules
-          </div>
-          {renderLinks(SECONDARY_NAV_ITEMS)}
+          <button
+            type="button"
+            onClick={() => setShowMoreMenu((v) => !v)}
+            className="w-full flex items-center justify-between pt-3 pb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 hover:text-foreground"
+          >
+            <span>Menu Lanjutan</span>
+            {showMoreMenu ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+          </button>
+          {showMoreMenu ? renderLinks(SECONDARY_NAV_ITEMS) : null}
         </nav>
 
         <div className="border-t border-border/80 p-4 space-y-3">

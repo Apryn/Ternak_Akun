@@ -31,8 +31,12 @@ export class MediaService {
     @Inject(QueueService) private readonly queueService: QueueService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {
+    const cwd = process.cwd();
+    const workspaceRoot = cwd.endsWith(path.join("apps", "api"))
+      ? path.resolve(cwd, "..", "..")
+      : cwd;
     this.storage = new LocalDiskObjectStorageAdapter(
-      path.resolve(process.cwd(), "storage", "uploads"),
+      path.resolve(workspaceRoot, "storage", "uploads"),
     );
   }
 
@@ -61,12 +65,93 @@ export class MediaService {
       ffmpegStatus: {
         ffmpegInstalled: binaries.ffmpeg,
         ffprobeInstalled: binaries.ffprobe,
-        mode: binaries.ffmpeg && binaries.ffprobe ? "FULL_FFMPEG" : "FALLBACK_METADATA_ONLY",
+        mode: binaries.ffmpeg ? "FULL_FFMPEG" : "FALLBACK_METADATA_ONLY",
       },
       items: items.map((m) => ({
         ...m,
         sizeBytes: m.sizeBytes !== null ? Number(m.sizeBytes) : null,
       })),
+    };
+  }
+
+  async queueRenderVideo(
+    actor: AuthenticatedPrincipal,
+    input: {
+      title: string;
+      hook?: string;
+      scriptText?: string;
+      cta?: string;
+      durationSeconds?: number;
+      contentPostId?: string;
+      backgroundAssetId?: string;
+      videoStyle?: "story" | "infographic";
+    },
+  ) {
+    let backgroundFilePath: string | undefined;
+    if (input.backgroundAssetId) {
+      const bg = await this.database.client.mediaAsset.findUnique({
+        where: { id: input.backgroundAssetId },
+      });
+      if (bg && bg.assetType === "IMAGE") {
+        backgroundFilePath = this.storage.resolveLocalPath(bg.storageKey);
+      }
+    }
+
+    const safeId = crypto.randomUUID();
+    const safeFileSlug = input.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "video";
+    const storageKey = `videos/${safeId}.mp4`;
+    const localFilePath = this.storage.resolveLocalPath(storageKey);
+
+    const created = await this.database.client.mediaAsset.create({
+      data: {
+        contentPostId: input.contentPostId ?? null,
+        uploadedById: actor.userId,
+        assetType: "VIDEO",
+        originalFilename: `${safeFileSlug}.mp4`,
+        storageBucket: "local-disk",
+        storageKey,
+        mimeType: "video/mp4",
+        sizeBytes: BigInt(0),
+        durationSeconds: input.durationSeconds ?? 12,
+        width: 1080,
+        height: 1920,
+        processingStatus: "PROCESSING",
+        metadata: { renderSource: "ffmpeg-text-card", title: input.title },
+      },
+    });
+
+    const queue = this.queueService.getQueue(QUEUE_NAMES.MEDIA_PROCESSING);
+    await queue.add(
+      "media.render",
+      {
+        mediaAssetId: created.id,
+        localFilePath,
+        title: input.title,
+        hook: input.hook,
+        scriptText: input.scriptText,
+        cta: input.cta,
+        durationSeconds: input.durationSeconds ?? 12,
+        backgroundFilePath,
+        videoStyle: input.videoStyle ?? "story",
+      },
+      { jobId: `media-render__${created.id}` },
+    );
+
+    await this.audit.record({
+      actorUserId: actor.userId,
+      action: "media.render.queued",
+      resourceType: "media_asset",
+      resourceId: created.id,
+      metadata: { title: input.title, durationSeconds: input.durationSeconds ?? 12 },
+    });
+
+    return {
+      ...created,
+      sizeBytes: 0,
     };
   }
 

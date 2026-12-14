@@ -17,7 +17,11 @@ async function bootstrap(): Promise<void> {
 
   const config = app.get(AppConfigService);
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+    }),
+  );
   app.enableCors({
     origin: config.corsOrigins,
     credentials: true,

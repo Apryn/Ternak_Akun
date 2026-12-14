@@ -106,6 +106,67 @@ async function startWorkerRuntime(): Promise<void> {
           }
         }
 
+        // Phase G: Render 9:16 MP4 video from AI/Content text via FFmpeg
+        if (queueName === QUEUE_NAMES.MEDIA_PROCESSING && job.name === "media.render") {
+          const data = job.data as {
+            mediaAssetId: string;
+            localFilePath: string;
+            title: string;
+            hook?: string;
+            scriptText?: string;
+            cta?: string;
+            durationSeconds?: number;
+            backgroundFilePath?: string;
+            videoStyle?: "story" | "infographic";
+          };
+          try {
+            const rendered = await mediaEngine.renderTextCardVideo({
+              title: data.title,
+              hook: data.hook,
+              scriptText: data.scriptText,
+              cta: data.cta,
+              durationSeconds: data.durationSeconds ?? 12,
+              outputPath: data.localFilePath,
+              geminiApiKey: env.GEMINI_API_KEY,
+              backgroundFilePath: data.backgroundFilePath,
+              videoStyle: data.videoStyle ?? "story",
+            });
+            await prisma.mediaAsset.update({
+              where: { id: data.mediaAssetId },
+              data: {
+                processingStatus: "READY",
+                sizeBytes: BigInt(rendered.sizeBytes),
+                durationSeconds: rendered.durationSeconds,
+                width: rendered.width,
+                height: rendered.height,
+                checksumSha256: rendered.checksumSha256,
+                processingError: null,
+                metadata: {
+                  renderSource: "ffmpeg-tiktok-voiceover",
+                  codec: "h264",
+                  aspectRatio: "9:16",
+                  hasVoiceover: rendered.hasVoiceover,
+                },
+              },
+            });
+            return {
+              status: "READY",
+              mediaAssetId: data.mediaAssetId,
+              sizeBytes: rendered.sizeBytes,
+            };
+          } catch (error) {
+            const msg = error instanceof Error ? error.message : String(error);
+            await prisma.mediaAsset.update({
+              where: { id: data.mediaAssetId },
+              data: {
+                processingStatus: "FAILED",
+                processingError: msg,
+              },
+            });
+            throw error;
+          }
+        }
+
         // Phase G: Media Processing (FFmpeg / ffprobe with transparent fallback)
         if (queueName === QUEUE_NAMES.MEDIA_PROCESSING && job.name === "media.inspect") {
           const data = job.data as {

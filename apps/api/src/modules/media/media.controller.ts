@@ -16,12 +16,24 @@ import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from "@nestjs/swagg
 import { PERMISSIONS } from "@ternak-akun/contracts";
 import type { Response } from "express";
 import { memoryStorage } from "multer";
+import { z } from "zod";
+import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import {
   CurrentUser,
   RequirePermissions,
   type AuthenticatedPrincipal,
 } from "../auth/rbac.boundary";
 import { MediaService } from "./media.service";
+
+const renderVideoSchema = z.object({
+  title: z.string().min(2).max(255),
+  hook: z.string().max(1000).optional(),
+  scriptText: z.string().max(5000).optional(),
+  cta: z.string().max(500).optional(),
+  durationSeconds: z.number().int().min(6).max(45).default(12),
+  contentPostId: z.string().uuid().optional(),
+  backgroundAssetId: z.string().uuid().optional(),
+});
 
 @ApiTags("Media Library & Video Engine")
 @ApiBearerAuth()
@@ -55,6 +67,16 @@ export class MediaController {
     @Body("contentPostId") contentPostId?: string,
   ) {
     return this.mediaService.uploadFile(actor, file, contentPostId || undefined);
+  }
+
+  @Post("render-video")
+  @RequirePermissions(PERMISSIONS.MEDIA_WRITE)
+  @ApiOperation({ summary: "Queue 9:16 TikTok MP4 video rendering in BullMQ FFmpeg worker" })
+  renderVideo(
+    @CurrentUser() actor: AuthenticatedPrincipal,
+    @Body(new ZodValidationPipe(renderVideoSchema)) body: z.infer<typeof renderVideoSchema>,
+  ) {
+    return this.mediaService.queueRenderVideo(actor, body);
   }
 
   @Get(":id/download")

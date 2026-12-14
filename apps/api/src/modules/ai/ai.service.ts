@@ -12,6 +12,7 @@ import { AuditService } from "../audit/audit.service";
 import type { AuthenticatedPrincipal } from "../auth/rbac.boundary";
 import { AppConfigService } from "../config/config.service";
 import { DatabaseService } from "../database/database.service";
+import { MediaService } from "../media/media.service";
 import { QueueService } from "../queue/queue.service";
 
 @Injectable()
@@ -22,6 +23,7 @@ export class AiService {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AppConfigService) private readonly config: AppConfigService,
     @Inject(QueueService) private readonly queueService: QueueService,
+    @Inject(MediaService) private readonly mediaService: MediaService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {
     this.provider = createAiContentProvider(this.config.env.GEMINI_API_KEY);
@@ -289,5 +291,115 @@ export class AiService {
     });
 
     return post;
+  }
+
+  /**
+   * 1-Click Trading Educational Video Flow:
+   * Generates compliant educational trading script + caption + hashtags, optionally saves ContentPost,
+   * and immediately queues a Remotion MotionFormat 9:16 explainer video render.
+   */
+  async createOneClickVideo(
+    actor: AuthenticatedPrincipal,
+    input: {
+      topicTitle: string;
+      nicheName?: string;
+      pillarName?: string;
+      socialAccountId?: string;
+      videoStyle?: "story" | "infographic";
+    },
+  ) {
+    const nicheName = input.nicheName || "Edukasi Trading & Manajemen Risiko";
+    const pillarName = input.pillarName || "Edukasi Pemula";
+
+    let genId = "fallback-direct";
+    let genIsMock = false;
+    let genProvider = this.provider.providerName;
+    let out: Partial<AiUnifiedOutput> = {};
+
+    try {
+      const gen = await this.generate(actor, {
+        type: "SCRIPT",
+        socialAccountId: input.socialAccountId,
+        nicheName,
+        pillarName,
+        topicTitle: input.topicTitle,
+        targetAudience: "Trader pemula hingga menengah di Indonesia usia 20-40",
+        toneOfVoice: "edukatif, objektif, disiplin manajemen risiko, tanpa janji pasti profit",
+        videoFormat: "MotionFormat 9:16 Editorial Explainer",
+        language: "id",
+        durationSeconds: 30,
+        variationCount: 1,
+        calendarDays: 7,
+        async: false,
+      });
+      genId = gen.id;
+      genIsMock = gen.isMock;
+      genProvider = gen.provider;
+      out = (gen.outputData ?? {}) as Partial<AiUnifiedOutput>;
+    } catch {
+      // Never block video creation if Gemini HTTP briefly times out — worker will retry Gemini storyboard!
+      genProvider = "fallback-resilient";
+    }
+    const title = (out.title || input.topicTitle).slice(0, 200);
+    const hook = out.hook || input.topicTitle;
+    const scriptText = out.script || out.summary || input.topicTitle;
+    const cta = out.cta || "Simpan video ini & follow untuk edukasi trading harian! *Disclaimer: konten edukasi, bukan ajakan beli/jual.*";
+    const hashtags =
+      out.hashtags && out.hashtags.length > 0
+        ? out.hashtags
+        : ["#edukasitrading", "#belajartrading", "#riskmanagement", "#psikologitrading", "#tradingindonesia"];
+    const caption =
+      out.caption ||
+      `${title}\n\n${hook}\n\nDisclaimer: Konten ini bersifat edukasi, bukan rekomendasi finansial.\n\n${hashtags.join(" ")}`;
+
+    let contentPostId: string | undefined;
+    if (input.socialAccountId) {
+      const post = await this.database.client.contentPost.create({
+        data: {
+          socialAccountId: input.socialAccountId,
+          createdById: actor.userId,
+          title,
+          hookText: hook,
+          scriptText,
+          ctaText: cta,
+          caption,
+          hashtags,
+          isAiGenerated: true,
+          status: "AI_GENERATED",
+          revisions: {
+            create: {
+              version: 1,
+              changedById: actor.userId,
+              changeSummary: "Created via 1-Click Trading Video Studio",
+              snapshot: { title, hook, scriptText, caption, hashtags },
+            },
+          },
+        },
+      });
+      contentPostId = post.id;
+    }
+
+    const mediaAsset = await this.mediaService.queueRenderVideo(actor, {
+      title,
+      hook,
+      scriptText,
+      cta,
+      durationSeconds: 20,
+      contentPostId,
+      videoStyle: input.videoStyle ?? "story",
+    });
+
+    return {
+      generationId: genId,
+      contentPostId: contentPostId ?? null,
+      mediaAssetId: mediaAsset.id,
+      title,
+      hook,
+      scriptText,
+      caption,
+      hashtags,
+      isMock: genIsMock,
+      provider: genProvider,
+    };
   }
 }

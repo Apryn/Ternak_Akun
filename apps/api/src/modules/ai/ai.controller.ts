@@ -24,6 +24,14 @@ const convertPostSchema = z.object({
   title: z.string().min(2).max(255).optional(),
 });
 
+const oneClickVideoSchema = z.object({
+  topicTitle: z.string().min(3).max(220),
+  nicheName: z.string().min(2).max(120).optional(),
+  pillarName: z.string().min(2).max(120).optional(),
+  socialAccountId: z.string().uuid().optional(),
+  videoStyle: z.enum(["story", "infographic"]).default("story"),
+});
+
 @ApiTags("AI Content Engine")
 @ApiBearerAuth()
 @Controller("ai")
@@ -56,6 +64,16 @@ export class AiController {
     @Body(new ZodValidationPipe(aiGenerateRequestDtoSchema)) body: AiGenerateRequestDto,
   ) {
     return this.aiService.generate(actor, body);
+  }
+
+  @Post("create-trading-video")
+  @RequirePermissions(PERMISSIONS.AI_GENERATE, PERMISSIONS.MEDIA_WRITE)
+  @ApiOperation({ summary: "1-Click Trading Educational Video: generates script, caption, hashtags, and queues Remotion MP4 render" })
+  createTradingVideo(
+    @CurrentUser() actor: AuthenticatedPrincipal,
+    @Body(new ZodValidationPipe(oneClickVideoSchema)) body: z.infer<typeof oneClickVideoSchema>,
+  ) {
+    return this.aiService.createOneClickVideo(actor, body);
   }
 
   @Patch("generations/:id")

@@ -429,9 +429,9 @@ export class GeminiAiContentProvider implements AiContentProvider {
 
   constructor(options: GeminiProviderOptions) {
     this.apiKey = options.apiKey;
-    this.modelName = options.model ?? "gemini-2.0-flash";
+    this.modelName = options.model ?? process.env.GEMINI_MODEL ?? "gemini-2.5-flash-lite";
     this.timeoutMs = options.timeoutMs ?? 25_000;
-    this.maxRetries = options.maxRetries ?? 2;
+    this.maxRetries = options.maxRetries ?? 0;
   }
 
   private async callGeminiJson(prompt: string): Promise<{
@@ -439,52 +439,67 @@ export class GeminiAiContentProvider implements AiContentProvider {
     promptTokens: number;
     completionTokens: number;
   }> {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.modelName)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    const candidateModels = Array.from(
+      new Set([this.modelName, "gemini-2.5-flash", "gemini-flash-latest"]),
+    );
     let lastError: Error | null = null;
 
-    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    for (const activeModel of candidateModels) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
 
-      try {
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.7,
-              responseMimeType: "application/json",
-            },
-          }),
-          signal: controller.signal,
-        });
+      for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
-        clearTimeout(timer);
+        try {
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.7,
+                responseMimeType: "application/json",
+                ...(activeModel.includes("2.5-flash")
+                  ? { thinkingConfig: { thinkingBudget: 0 } }
+                  : {}),
+              },
+            }),
+            signal: controller.signal,
+          });
 
-        if (!response.ok) {
-          throw new Error(`Gemini HTTP ${response.status}`);
-        }
+          clearTimeout(timer);
 
-        const json = (await response.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-          usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
-        };
-        const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!rawText) {
-          throw new Error("Gemini returned empty response text");
-        }
+          if (!response.ok) {
+            const err = new Error(`Gemini HTTP ${response.status} (${activeModel})`);
+            // If overloaded (503) or rate-limited (429), break to next fallback model after 1 retry
+            if ((response.status === 503 || response.status === 429) && attempt >= 1) {
+              lastError = err;
+              break;
+            }
+            throw err;
+          }
 
-        return {
-          parsed: JSON.parse(rawText),
-          promptTokens: json.usageMetadata?.promptTokenCount ?? 0,
-          completionTokens: json.usageMetadata?.candidatesTokenCount ?? 0,
-        };
-      } catch (error) {
-        clearTimeout(timer);
-        lastError = error instanceof Error ? error : new Error(String(error));
-        if (attempt < this.maxRetries) {
-          await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+          const json = (await response.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+            usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+          };
+          const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) {
+            throw new Error("Gemini returned empty response text");
+          }
+
+          return {
+            parsed: JSON.parse(rawText),
+            promptTokens: json.usageMetadata?.promptTokenCount ?? 0,
+            completionTokens: json.usageMetadata?.candidatesTokenCount ?? 0,
+          };
+        } catch (error) {
+          clearTimeout(timer);
+          lastError = error instanceof Error ? error : new Error(String(error));
+          if (attempt < this.maxRetries) {
+            await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+          }
         }
       }
     }
