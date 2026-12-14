@@ -332,25 +332,14 @@ export default function AiEnginePage() {
                 placeholder="Poin / cerita khusus Anda (opsional, mis. sebutkan Secmon Bot / aturan pribadi...)"
                 className="md:col-span-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
               />
-              <div className="flex items-center gap-2">
-                <select
-                  value={voiceGender}
-                  onChange={(e) => setVoiceGender(e.target.value as "male" | "female")}
-                  className="flex-1 rounded-md border border-border bg-background px-2.5 py-2 text-xs"
-                >
-                  <option value="male">Suara Pria (Ardi)</option>
-                  <option value="female">Suara Wanita (Gadis)</option>
-                </select>
-                <label className="flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={enableBgm}
-                    onChange={(e) => setEnableBgm(e.target.checked)}
-                  />
-                  <Music className="h-3.5 w-3.5 text-primary" />
-                  BGM
-                </label>
-              </div>
+              <select
+                value={voiceGender}
+                onChange={(e) => setVoiceGender(e.target.value as "male" | "female")}
+                className="rounded-md border border-border bg-background px-2.5 py-2 text-xs"
+              >
+                <option value="male">Suara Pria (Ardi)</option>
+                <option value="female">Suara Wanita (Gadis)</option>
+              </select>
               <Button
                 type="button"
                 variant="outline"
