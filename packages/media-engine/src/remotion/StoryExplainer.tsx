@@ -9,7 +9,13 @@ import {
   useVideoConfig,
 } from "remotion";
 
-export type StoryEnvironment = "rainy_street" | "midnight_bedroom" | "coffee_shop" | "trading_desk";
+export type StoryEnvironment =
+  | "rainy_street"
+  | "midnight_bedroom"
+  | "coffee_shop"
+  | "trading_desk"
+  | "sunny_office"
+  | "rooftop_sunset";
 export type CharacterMood = "sad" | "shocked" | "stressed" | "thinking" | "happy";
 export type CharacterProp = "phone_red" | "phone_green" | "laptop" | "coffee" | "none";
 
@@ -19,6 +25,7 @@ export interface StoryBeat {
   mood: CharacterMood;
   prop: CharacterProp;
   hoodieColor: string;
+  hasGlasses?: boolean;
   narration: string;
   cameraZoom: "in" | "out" | "pan";
 }
@@ -157,6 +164,51 @@ const EnvironmentBackdrop: React.FC<{ env: StoryEnvironment; cameraZoom: "in" | 
             <rect x="0" y="1380" width="1080" height="540" fill="#451a03" />
             <rect x="0" y="1380" width="1080" height="16" fill="#78350f" />
           </svg>
+        ) : env === "sunny_office" ? (
+          <svg viewBox="0 0 1080 1920" width="100%" height="100%">
+            <defs>
+              <linearGradient id="officeSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#0284c7" />
+                <stop offset="45%" stopColor="#38bdf8" />
+                <stop offset="100%" stopColor="#1e293b" />
+              </linearGradient>
+            </defs>
+            <rect width="1080" height="1920" fill="#e2e8f0" />
+            {/* Panoramic Office Window */}
+            <rect x="70" y="160" width="940" height="720" rx="18" fill="url(#officeSky)" stroke="#334155" strokeWidth="18" />
+            {/* City towers */}
+            <rect x="130" y="420" width="150" height="460" fill="#1e3a5f" opacity="0.7" />
+            <rect x="330" y="310" width="180" height="570" fill="#0f2942" opacity="0.75" />
+            <rect x="570" y="380" width="160" height="500" fill="#1e3a5f" opacity="0.7" />
+            <rect x="780" y="270" width="170" height="610" fill="#0f2942" opacity="0.8" />
+            {/* Office wall & desk */}
+            <rect x="0" y="880" width="1080" height="1040" fill="#1e293b" />
+            <rect x="0" y="1360" width="1080" height="560" fill="#0f172a" />
+          </svg>
+        ) : env === "rooftop_sunset" ? (
+          <svg viewBox="0 0 1080 1920" width="100%" height="100%">
+            <defs>
+              <linearGradient id="sunsetSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#311042" />
+                <stop offset="40%" stopColor="#be185d" />
+                <stop offset="72%" stopColor="#f97316" />
+                <stop offset="100%" stopColor="#1e1b4b" />
+              </linearGradient>
+            </defs>
+            <rect width="1080" height="1920" fill="url(#sunsetSky)" />
+            {/* Giant Setting Sun */}
+            <circle cx="540" cy="760" r="210" fill="#fde047" opacity="0.85" />
+            {/* City Skyline Silhouette */}
+            <rect x="0" y="920" width="160" height="500" fill="#0f0720" />
+            <rect x="190" y="820" width="140" height="600" fill="#14092b" />
+            <rect x="360" y="880" width="180" height="540" fill="#0f0720" />
+            <rect x="580" y="790" width="150" height="630" fill="#14092b" />
+            <rect x="760" y="860" width="160" height="560" fill="#0f0720" />
+            <rect x="930" y="810" width="150" height="610" fill="#14092b" />
+            {/* Rooftop Railing */}
+            <rect x="0" y="1280" width="1080" height="18" fill="#334155" />
+            <rect x="0" y="1300" width="1080" height="620" fill="#090d16" />
+          </svg>
         ) : (
           <svg viewBox="0 0 1080 1920" width="100%" height="100%">
             <defs>
@@ -212,7 +264,8 @@ const StoryCharacter: React.FC<{
   mood: CharacterMood;
   prop: CharacterProp;
   hoodieColor: string;
-}> = ({ mood, prop, hoodieColor }) => {
+  hasGlasses?: boolean;
+}> = ({ mood, prop, hoodieColor, hasGlasses }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -336,6 +389,15 @@ const StoryCharacter: React.FC<{
             <circle cx="406" cy="313" r="5" fill="#ffffff" />
           </>
         )}
+
+        {/* Optional Round Glasses for character variety */}
+        {hasGlasses ? (
+          <g>
+            <circle cx="288" cy="322" r="42" fill="rgba(56,189,248,0.12)" stroke="#0f172a" strokeWidth="9" />
+            <circle cx="412" cy="322" r="42" fill="rgba(56,189,248,0.12)" stroke="#0f172a" strokeWidth="9" />
+            <line x1="330" y1="322" x2="370" y2="322" stroke="#0f172a" strokeWidth="9" />
+          </g>
+        ) : null}
 
         {/* Sweat drop for stressed/shocked */}
         {mood === "stressed" || mood === "shocked" ? (
@@ -480,7 +542,12 @@ export const StoryExplainer: React.FC<StoryExplainerProps> = ({
         return (
           <Sequence key={idx} from={from} durationInFrames={dur}>
             <EnvironmentBackdrop env={beat.environment} cameraZoom={beat.cameraZoom} />
-            <StoryCharacter mood={beat.mood} prop={beat.prop} hoodieColor={beat.hoodieColor} />
+            <StoryCharacter
+              mood={beat.mood}
+              prop={beat.prop}
+              hoodieColor={beat.hoodieColor}
+              hasGlasses={beat.hasGlasses}
+            />
             <ViralSubtitle narration={beat.narration} />
           </Sequence>
         );

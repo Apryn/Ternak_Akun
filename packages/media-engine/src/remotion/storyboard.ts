@@ -288,10 +288,26 @@ const rawStorySchema = z.object({
   beats: z.array(rawStoryBeatSchema).min(3),
 });
 
-const VALID_ENVS: StoryEnvironment[] = ["rainy_street", "midnight_bedroom", "coffee_shop", "trading_desk"];
+const VALID_ENVS: StoryEnvironment[] = [
+  "rainy_street",
+  "coffee_shop",
+  "sunny_office",
+  "rooftop_sunset",
+  "trading_desk",
+  "midnight_bedroom",
+];
 const VALID_MOODS: CharacterMood[] = ["stressed", "shocked", "sad", "thinking", "happy"];
 const VALID_PROPS: CharacterProp[] = ["phone_red", "phone_green", "coffee", "laptop", "none"];
 const HOODIE_PALETTE = ["#94a3b8", "#38bdf8", "#a855f7", "#34d399", "#f97316", "#f43f5e"];
+const CHARACTER_NAMES = ["Raka", "Sari", "Budi", "Dimas", "Nadia", "Fajar", "Tania", "Andi"];
+const OPENING_SCENARIOS: Array<{ env: StoryEnvironment; desc: string }> = [
+  { env: "rainy_street", desc: "sore hujan deras di halte bus sepulang kerja" },
+  { env: "coffee_shop", desc: "siang hari di kedai kopi sambil membuka HP" },
+  { env: "sunny_office", desc: "jam istirahat siang di kantor dekat jendela" },
+  { env: "rooftop_sunset", desc: "sore senja di rooftop kota sambil mengevaluasi hari" },
+  { env: "trading_desk", desc: "pagi hari di depan meja monitor sebelum sesi market buka" },
+  { env: "midnight_bedroom", desc: "larut malam di kamar kos menatap layar HP" },
+];
 
 export async function generateStoryStoryboard(params: {
   title: string;
@@ -300,33 +316,37 @@ export async function generateStoryStoryboard(params: {
   cta?: string;
   geminiApiKey?: string;
 }): Promise<StoryStoryboard> {
-  const seed = hashString(params.title + Date.now().toString().slice(0, -4));
+  const seed = hashString(params.title + Math.floor(Date.now() / 1000).toString());
   const defaultHoodie = HOODIE_PALETTE[seed % HOODIE_PALETTE.length]!;
+  const hasGlasses = seed % 2 === 1;
+  const protagonist = CHARACTER_NAMES[seed % CHARACTER_NAMES.length]!;
+  const opening = OPENING_SCENARIOS[seed % OPENING_SCENARIOS.length]!;
   const episodeNum = String((seed % 24) + 1).padStart(2, "0");
 
   if (params.geminiApiKey) {
     const prompt = [
-      `Kamu adalah penulis skrip cerita pendek viral TikTok Indonesia bergaya "Bull Clips555" (karakter animasi lucu bercerita dari awal sampai selesai yang bikin penonton nonton sampai habis).`,
+      `Kamu adalah penulis skrip cerita pendek viral TikTok Indonesia bergaya "Bull Clips555" (karakter animasi berekspresi yang bercerita sampai akhir agar penonton tidak skip).`,
       `Topik / Pesan Edukasi: ${params.title}`,
       params.scriptText ? `Konteks: ${params.scriptText}` : "",
+      `Tokoh utama WAJIB bernama: ${protagonist}.`,
+      `Adegan 1 WAJIB dimulai dengan latar "${opening.env}" (${opening.desc}) — JANGAN gunakan klise "jam dua malam di kamar kos" kecuali latarnya memang midnight_bedroom!`,
       ``,
-      `Buat CERITA PENDEK 5 ADEGAN (beats) dalam Bahasa Indonesia sehari-hari yang natural, emosional, dan relate dengan trader Indonesia (misalnya tokoh fiksi Raka / Dimas / Sari / Budi).`,
-      `Alur WAJIB 5 adegan:`,
-      `1. Adegan 1 (Hook kuat & situasi tegang): langsung masuk cerita (contoh: "Jam dua malam di kamar kos, Raka menatap layar HP dengan tangan gemetar...")`,
-      `2. Adegan 2 (Kesalahan / konflik): kesalahan umum yang bikin penonton merasa "gue banget"`,
-      `3. Adegan 3 (Akibat emosional / titik terendah): momen sadar saat hujan di halte atau menatap layar merah`,
-      `4. Adegan 4 (Perubahan & pelajaran edukatif nyata): solusi disiplin & manajemen risiko (tanpa janji pasti profit!)`,
-      `5. Adegan 5 (Penutup berkesan + pancingan episode berikutnya): kalimat penutup tajam yang bikin orang follow & tunggu episode selanjutnya.`,
+      `Buat CERITA PENDEK 5 ADEGAN (beats) dalam Bahasa Indonesia sehari-hari yang natural, unik, dan relate dengan trader Indonesia:`,
+      `1. Adegan 1 (Hook kuat & situasi awal di ${opening.desc}): langsung masuk cerita dengan konflik menarik.`,
+      `2. Adegan 2 (Kesalahan / konflik): kesalahan umum yang bikin penonton merasa "gue banget".`,
+      `3. Adegan 3 (Titik balik emosional): momen sadar akibat keputusan terburu-buru.`,
+      `4. Adegan 4 (Perubahan & pelajaran edukatif nyata): solusi disiplin & manajemen risiko (tanpa janji pasti profit!).`,
+      `5. Adegan 5 (Penutup berkesan + pancingan episode berikutnya): kalimat tajam yang bikin orang follow.`,
       ``,
-      `Pilih untuk tiap adegan:`,
-      `- environment: "midnight_bedroom" | "rainy_street" | "coffee_shop" | "trading_desk"`,
+      `Pilih untuk tiap adegan (variasikan antar adegan agar tidak monoton!):`,
+      `- environment: "rainy_street" | "coffee_shop" | "sunny_office" | "rooftop_sunset" | "trading_desk" | "midnight_bedroom"`,
       `- mood: "stressed" | "shocked" | "sad" | "thinking" | "happy"`,
       `- prop: "phone_red" | "phone_green" | "coffee" | "none"`,
       `- cameraZoom: "in" | "out" | "pan"`,
       `- narration: 12-22 kata Bahasa Indonesia lisan yang mengalir enak dibacakan voiceover.`,
       ``,
       `Return ONLY valid JSON:`,
-      `{ "episodeLabel": "EPISODE ${episodeNum}", "hoodieColor": "${defaultHoodie}", "beats": [ { "environment": "...", "mood": "...", "prop": "...", "cameraZoom": "...", "narration": "..." } ] }`,
+      `{ "episodeLabel": "EPISODE ${episodeNum}", "hoodieColor": "${defaultHoodie}", "beats": [ { "environment": "${opening.env}", "mood": "...", "prop": "...", "cameraZoom": "...", "narration": "..." } ] }`,
     ]
       .filter(Boolean)
       .join("\n");
@@ -383,6 +403,7 @@ export async function generateStoryStoryboard(params: {
                   ? (b.prop as CharacterProp)
                   : VALID_PROPS[idx % VALID_PROPS.length]!,
                 hoodieColor: hoodie,
+                hasGlasses,
                 cameraZoom:
                   b.cameraZoom === "in" || b.cameraZoom === "out" || b.cameraZoom === "pan"
                     ? b.cameraZoom
@@ -400,25 +421,27 @@ export async function generateStoryStoryboard(params: {
     }
   }
 
-  // Fallback 5-beat relatable Indonesian trading story
+  // Fallback 5-beat relatable Indonesian trading story (varied opening per topic)
   return {
     episodeLabel: `EPISODE ${episodeNum}`,
     beats: [
       {
         episodeTag: "PART 1",
-        environment: "midnight_bedroom",
+        environment: opening.env,
         mood: "stressed",
         prop: "phone_red",
         hoodieColor: defaultHoodie,
+        hasGlasses,
         cameraZoom: "in",
-        narration: `Jam dua malam, Raka menatap layar HP-nya sambil memikirkan ${params.title}.`,
+        narration: `Saat ${opening.desc}, ${protagonist} menatap layar HP-nya sambil memikirkan ${params.title}.`,
       },
       {
         episodeTag: "PART 2",
-        environment: "midnight_bedroom",
+        environment: VALID_ENVS[(seed + 1) % VALID_ENVS.length]!,
         mood: "shocked",
         prop: "phone_red",
         hoodieColor: defaultHoodie,
+        hasGlasses,
         cameraZoom: "pan",
         narration: "Bukannya berhenti saat rugi, dia malah ikut emosi dan masuk posisi tanpa rencana.",
       },
@@ -428,8 +451,9 @@ export async function generateStoryStoryboard(params: {
         mood: "sad",
         prop: "phone_red",
         hoodieColor: defaultHoodie,
+        hasGlasses,
         cameraZoom: "out",
-        narration: "Sore itu di bawah hujan deras di halte, dia sadar modalnya habis karena FOMO.",
+        narration: "Di bawah hujan deras di halte, dia sadar modalnya tergerus karena FOMO.",
       },
       {
         episodeTag: "PART 4",
@@ -437,15 +461,17 @@ export async function generateStoryStoryboard(params: {
         mood: "thinking",
         prop: "coffee",
         hoodieColor: defaultHoodie,
+        hasGlasses,
         cameraZoom: "in",
         narration: "Sejak hari itu dia mulai mencatat jurnal, membatasi risiko, dan menunggu konfirmasi tenang.",
       },
       {
         episodeTag: "PART 5",
-        environment: "trading_desk",
+        environment: "rooftop_sunset",
         mood: "happy",
         prop: "phone_green",
         hoodieColor: defaultHoodie,
+        hasGlasses,
         cameraZoom: "out",
         narration: "Ternyata bertahan jauh lebih penting daripada cepat kaya. Mau lanjut episode berikutnya?",
       },
