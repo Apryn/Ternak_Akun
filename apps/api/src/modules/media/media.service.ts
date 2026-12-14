@@ -85,6 +85,8 @@ export class MediaService {
       contentPostId?: string;
       backgroundAssetId?: string;
       videoStyle?: "story" | "infographic";
+      voiceGender?: "male" | "female";
+      enableBgm?: boolean;
     },
   ) {
     let backgroundFilePath: string | undefined;
@@ -137,6 +139,8 @@ export class MediaService {
         durationSeconds: input.durationSeconds ?? 12,
         backgroundFilePath,
         videoStyle: input.videoStyle ?? "story",
+        voiceGender: input.voiceGender ?? "male",
+        enableBgm: input.enableBgm ?? true,
       },
       { jobId: `media-render__${created.id}` },
     );

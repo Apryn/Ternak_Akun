@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ChevronDown, ChevronUp, Copy, Download, Film, Loader2, Sparkles } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Copy, Download, Film, Layers, Loader2, Music, Sparkles } from "lucide-react";
 import { PageContainer } from "@/components/layout/page-container";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,8 +57,13 @@ export default function AiEnginePage() {
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [topicTitle, setTopicTitle] = useState(TRADING_PRESETS[0]!);
   const [videoStyle, setVideoStyle] = useState<"story" | "infographic">("story");
+  const [voiceGender, setVoiceGender] = useState<"male" | "female">("male");
+  const [enableBgm, setEnableBgm] = useState(true);
+  const [customNotes, setCustomNotes] = useState("");
   const [socialAccountId, setSocialAccountId] = useState("");
   const [running, setRunning] = useState(false);
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [batchMessage, setBatchMessage] = useState<string | null>(null);
   const [activeJob, setActiveJob] = useState<OneClickResult | null>(null);
   const [activeMedia, setActiveMedia] = useState<MediaAssetItem | null>(null);
   const [recentVideos, setRecentVideos] = useState<MediaAssetItem[]>([]);
@@ -156,6 +161,9 @@ export default function AiEnginePage() {
           pillarName: "Edukasi Trader Pemula",
           socialAccountId: socialAccountId || undefined,
           videoStyle,
+          voiceGender,
+          enableBgm,
+          customNotes: customNotes.trim() || undefined,
         },
       });
       setActiveJob(res);
@@ -171,6 +179,36 @@ export default function AiEnginePage() {
       setError(err instanceof Error ? err.message : "Gagal membuat video trading");
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleBatchCreate = async () => {
+    setBatchRunning(true);
+    setBatchMessage(null);
+    setError(null);
+    try {
+      const startIdx = Math.floor(Math.random() * TRADING_PRESETS.length);
+      const picked = [
+        TRADING_PRESETS[startIdx % TRADING_PRESETS.length]!,
+        TRADING_PRESETS[(startIdx + 2) % TRADING_PRESETS.length]!,
+        TRADING_PRESETS[(startIdx + 5) % TRADING_PRESETS.length]!,
+      ];
+      const res = await apiRequest<{ queuedCount: number }>("/ai/create-trading-batch", {
+        method: "POST",
+        body: {
+          topics: picked,
+          socialAccountId: socialAccountId || undefined,
+          enableBgm,
+        },
+      });
+      setBatchMessage(
+        `${res.queuedCount} video berbeda (campuran Cerita Karakter + Infografis, Suara Pria + Wanita, BGM) masuk antrean render otomatis!`,
+      );
+      await loadBase();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal membuat batch video");
+    } finally {
+      setBatchRunning(false);
     }
   };
 
@@ -195,6 +233,11 @@ export default function AiEnginePage() {
       {error ? (
         <div className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-xs text-red-300">
           {error}
+        </div>
+      ) : null}
+      {batchMessage ? (
+        <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+          {batchMessage}
         </div>
       ) : null}
 
@@ -255,30 +298,70 @@ export default function AiEnginePage() {
             ))}
           </div>
 
-          <form onSubmit={(e) => void handleOneClickCreate(e)} className="grid grid-cols-1 gap-3 md:grid-cols-4">
-            <input
-              required
-              value={topicTitle}
-              onChange={(e) => setTopicTitle(e.target.value)}
-              placeholder="Ketik topik edukasi trading..."
-              className="md:col-span-2 rounded-md border border-border bg-background px-3.5 py-2.5 text-sm"
-            />
-            <select
-              value={socialAccountId}
-              onChange={(e) => setSocialAccountId(e.target.value)}
-              className="rounded-md border border-border bg-background px-3 py-2.5 text-xs"
-            >
-              <option value="">Simpan untuk Akun (Opsional)</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.handle} ({a.displayName})
-                </option>
-              ))}
-            </select>
-            <Button type="submit" disabled={running} className="h-10 font-semibold">
-              <Sparkles className="h-4 w-4 mr-1.5" />
-              {running ? "Menyiapkan..." : "Buat Video (.mp4)"}
-            </Button>
+          <form onSubmit={(e) => void handleOneClickCreate(e)} className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+              <input
+                required
+                value={topicTitle}
+                onChange={(e) => setTopicTitle(e.target.value)}
+                placeholder="Ketik topik edukasi trading..."
+                className="md:col-span-2 rounded-md border border-border bg-background px-3.5 py-2.5 text-sm"
+              />
+              <select
+                value={socialAccountId}
+                onChange={(e) => setSocialAccountId(e.target.value)}
+                className="rounded-md border border-border bg-background px-3 py-2.5 text-xs"
+              >
+                <option value="">Simpan untuk Akun (Opsional)</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.handle} ({a.displayName})
+                  </option>
+                ))}
+              </select>
+              <Button type="submit" disabled={running || batchRunning} className="h-10 font-semibold">
+                <Sparkles className="h-4 w-4 mr-1.5" />
+                {running ? "Menyiapkan..." : "Buat Video (.mp4)"}
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-4 items-center">
+              <input
+                value={customNotes}
+                onChange={(e) => setCustomNotes(e.target.value)}
+                placeholder="Poin / cerita khusus Anda (opsional, mis. sebutkan Secmon Bot / aturan pribadi...)"
+                className="md:col-span-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
+              />
+              <div className="flex items-center gap-2">
+                <select
+                  value={voiceGender}
+                  onChange={(e) => setVoiceGender(e.target.value as "male" | "female")}
+                  className="flex-1 rounded-md border border-border bg-background px-2.5 py-2 text-xs"
+                >
+                  <option value="male">Suara Pria (Ardi)</option>
+                  <option value="female">Suara Wanita (Gadis)</option>
+                </select>
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={enableBgm}
+                    onChange={(e) => setEnableBgm(e.target.checked)}
+                  />
+                  <Music className="h-3.5 w-3.5 text-primary" />
+                  BGM
+                </label>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={running || batchRunning}
+                onClick={() => void handleBatchCreate()}
+                className="h-9 text-xs font-semibold"
+              >
+                <Layers className="h-3.5 w-3.5 mr-1.5" />
+                {batchRunning ? "Mengantrekan..." : "Batch 3 Video Sekaligus"}
+              </Button>
+            </div>
           </form>
 
           {isWorking ? (

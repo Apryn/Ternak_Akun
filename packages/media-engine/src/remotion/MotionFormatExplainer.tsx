@@ -17,6 +17,7 @@ export interface MotionFormatExplainerProps {
   accentColor: string;
   scenes: ExplainerScene[];
   audioDataUri?: string;
+  bgmDataUri?: string;
   backgroundDataUri?: string;
   brandLabel?: string;
 }
@@ -415,6 +416,7 @@ export const MotionFormatExplainer: React.FC<MotionFormatExplainerProps> = ({
   accentColor,
   scenes,
   audioDataUri,
+  bgmDataUri,
   backgroundDataUri,
   brandLabel = "TERNAK AKUN · AAR GROUP",
 }) => {
@@ -486,8 +488,9 @@ export const MotionFormatExplainer: React.FC<MotionFormatExplainerProps> = ({
         <rect width="1080" height="1920" filter="url(#editorialNoise)" />
       </svg>
 
-      {/* Voiceover Audio */}
-      {audioDataUri ? <Audio src={audioDataUri} /> : null}
+      {/* Voiceover + Soft Ambient BGM */}
+      {bgmDataUri ? <Audio src={bgmDataUri} volume={0.18} /> : null}
+      {audioDataUri ? <Audio src={audioDataUri} volume={1.0} /> : null}
 
       {/* Editorial Scenes */}
       {safeScenes.map((scene, idx) => {

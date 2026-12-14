@@ -30,6 +30,15 @@ const oneClickVideoSchema = z.object({
   pillarName: z.string().min(2).max(120).optional(),
   socialAccountId: z.string().uuid().optional(),
   videoStyle: z.enum(["story", "infographic"]).default("story"),
+  voiceGender: z.enum(["male", "female"]).default("male"),
+  enableBgm: z.boolean().default(true),
+  customNotes: z.string().max(2000).optional(),
+});
+
+const batchTradingVideoSchema = z.object({
+  topics: z.array(z.string().min(3).max(220)).min(2).max(5),
+  socialAccountId: z.string().uuid().optional(),
+  enableBgm: z.boolean().default(true),
 });
 
 @ApiTags("AI Content Engine")
@@ -74,6 +83,16 @@ export class AiController {
     @Body(new ZodValidationPipe(oneClickVideoSchema)) body: z.infer<typeof oneClickVideoSchema>,
   ) {
     return this.aiService.createOneClickVideo(actor, body);
+  }
+
+  @Post("create-trading-batch")
+  @RequirePermissions(PERMISSIONS.AI_GENERATE, PERMISSIONS.MEDIA_WRITE)
+  @ApiOperation({ summary: "Queue 2-5 varied Trading Educational Videos (alternating Story/Infographic & Male/Female voices)" })
+  createTradingBatch(
+    @CurrentUser() actor: AuthenticatedPrincipal,
+    @Body(new ZodValidationPipe(batchTradingVideoSchema)) body: z.infer<typeof batchTradingVideoSchema>,
+  ) {
+    return this.aiService.createBatchVideos(actor, body);
   }
 
   @Patch("generations/:id")

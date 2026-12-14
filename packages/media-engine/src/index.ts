@@ -57,6 +57,8 @@ export interface RenderTextCardVideoInput {
   geminiApiKey?: string;
   backgroundFilePath?: string;
   videoStyle?: "story" | "infographic";
+  voiceGender?: "male" | "female";
+  enableBgm?: boolean;
 }
 
 export interface RenderTextCardVideoOutput {
@@ -265,6 +267,8 @@ export class FfmpegMediaEngine implements MediaEngine {
       backgroundFilePath: input.backgroundFilePath,
       geminiApiKey: input.geminiApiKey,
       videoStyle: input.videoStyle,
+      voiceGender: input.voiceGender,
+      enableBgm: input.enableBgm,
     });
   }
 

@@ -1,15 +1,21 @@
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
+import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { resolveFfmpegPath } from "./index.js";
 import {
   generateEditorialStoryboard,
   generateStoryStoryboard,
 } from "./remotion/storyboard.js";
+
+const execFileAsync = promisify(execFile);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let cachedServeUrl: string | null = null;
@@ -94,13 +100,54 @@ async function synthesizeGeminiTtsDataUri(
   }
 }
 
+/**
+ * Generates a soft, 100% royalty-free ambient chord pad BGM using FFmpeg so every video
+ * has subtle cinematic atmosphere underneath the voiceover (zero TikTok copyright risk).
+ */
+async function synthesizeAmbientBgmDataUri(durationSeconds: number): Promise<string | undefined> {
+  const ffmpegBin = resolveFfmpegPath();
+  if (!ffmpegBin) return undefined;
+  const tmpFile = path.join(os.tmpdir(), `ta-bgm-${crypto.randomBytes(4).toString("hex")}.mp3`);
+  try {
+    // Warm ambient minor-7th chord pad (A2 + E3 + G3 + C4) with gentle breathing LFO & lowpass
+    const expr =
+      "0.18*(sin(2*PI*110*t)+0.7*sin(2*PI*164.81*t)+0.5*sin(2*PI*196*t)+0.4*sin(2*PI*261.63*t))*(0.75+0.25*sin(2*PI*0.25*t))";
+    await execFileAsync(
+      ffmpegBin,
+      [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        `aevalsrc='${expr}':s=24000:d=${durationSeconds}`,
+        "-af",
+        `lowpass=f=750,afade=t=in:st=0:d=1.5,afade=t=out:st=${Math.max(1, durationSeconds - 2)}:d=2`,
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "64k",
+        tmpFile,
+      ],
+      { timeout: 15_000 },
+    );
+    const buf = await fs.readFile(tmpFile);
+    return `data:audio/mpeg;base64,${buf.toString("base64")}`;
+  } catch {
+    return undefined;
+  } finally {
+    await fs.unlink(tmpFile).catch(() => undefined);
+  }
+}
+
 export async function synthesizeIndonesianNeuralTts(
   text: string,
+  voiceGender: "male" | "female" = "male",
 ): Promise<{ audioDataUri: string; durationSeconds: number } | null> {
   try {
     const tts = new MsEdgeTTS();
+    const voiceName = voiceGender === "female" ? "id-ID-GadisNeural" : "id-ID-ArdiNeural";
     await tts.setMetadata(
-      "id-ID-ArdiNeural",
+      voiceName,
       OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3,
     );
     const { audioStream } = tts.toStream(text);
@@ -132,6 +179,8 @@ export interface RemotionRenderInput {
   backgroundFilePath?: string;
   geminiApiKey?: string;
   videoStyle?: "story" | "infographic";
+  voiceGender?: "male" | "female";
+  enableBgm?: boolean;
 }
 
 export interface RemotionRenderOutput {
@@ -209,7 +258,7 @@ export async function renderRemotionMotionGraphic(
     };
   }
 
-  let voice = await synthesizeIndonesianNeuralTts(fullNarration);
+  let voice = await synthesizeIndonesianNeuralTts(fullNarration, input.voiceGender ?? "male");
   if (!voice && input.geminiApiKey) {
     voice = await synthesizeGeminiTtsDataUri(fullNarration, input.geminiApiKey);
   }
@@ -221,6 +270,12 @@ export async function renderRemotionMotionGraphic(
     Math.max(voice?.durationSeconds ?? input.durationSeconds ?? scenesCount * 4, 12),
     60,
   );
+  if (input.enableBgm !== false) {
+    const bgmUri = await synthesizeAmbientBgmDataUri(durationSeconds);
+    if (bgmUri) {
+      inputProps.bgmDataUri = bgmUri;
+    }
+  }
   const durationInFrames = durationSeconds * fps;
 
   const composition = await selectComposition({

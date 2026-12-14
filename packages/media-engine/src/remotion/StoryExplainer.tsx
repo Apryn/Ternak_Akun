@@ -28,6 +28,7 @@ export interface StoryExplainerProps {
   episodeLabel: string;
   beats: StoryBeat[];
   audioDataUri?: string;
+  bgmDataUri?: string;
 }
 
 const FONT_STACK = "'Segoe UI', 'Impact', 'Arial Black', -apple-system, sans-serif";
@@ -458,6 +459,7 @@ export const StoryExplainer: React.FC<StoryExplainerProps> = ({
   episodeLabel,
   beats,
   audioDataUri,
+  bgmDataUri,
 }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
@@ -468,7 +470,8 @@ export const StoryExplainer: React.FC<StoryExplainerProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#050814", overflow: "hidden" }}>
-      {audioDataUri ? <Audio src={audioDataUri} /> : null}
+      {bgmDataUri ? <Audio src={bgmDataUri} volume={0.18} /> : null}
+      {audioDataUri ? <Audio src={audioDataUri} volume={1.0} /> : null}
 
       {safeBeats.map((beat, idx) => {
         const from = idx * framesPerBeat;

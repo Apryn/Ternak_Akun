@@ -118,6 +118,8 @@ async function startWorkerRuntime(): Promise<void> {
             durationSeconds?: number;
             backgroundFilePath?: string;
             videoStyle?: "story" | "infographic";
+            voiceGender?: "male" | "female";
+            enableBgm?: boolean;
           };
           try {
             const rendered = await mediaEngine.renderTextCardVideo({
@@ -130,6 +132,8 @@ async function startWorkerRuntime(): Promise<void> {
               geminiApiKey: env.GEMINI_API_KEY,
               backgroundFilePath: data.backgroundFilePath,
               videoStyle: data.videoStyle ?? "story",
+              voiceGender: data.voiceGender ?? "male",
+              enableBgm: data.enableBgm ?? true,
             });
             await prisma.mediaAsset.update({
               where: { id: data.mediaAssetId },

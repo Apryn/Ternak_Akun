@@ -306,6 +306,9 @@ export class AiService {
       pillarName?: string;
       socialAccountId?: string;
       videoStyle?: "story" | "infographic";
+      voiceGender?: "male" | "female";
+      enableBgm?: boolean;
+      customNotes?: string;
     },
   ) {
     const nicheName = input.nicheName || "Edukasi Trading & Manajemen Risiko";
@@ -323,6 +326,7 @@ export class AiService {
         nicheName,
         pillarName,
         topicTitle: input.topicTitle,
+        scriptText: input.customNotes,
         targetAudience: "Trader pemula hingga menengah di Indonesia usia 20-40",
         toneOfVoice: "edukatif, objektif, disiplin manajemen risiko, tanpa janji pasti profit",
         videoFormat: "MotionFormat 9:16 Editorial Explainer",
@@ -342,7 +346,9 @@ export class AiService {
     }
     const title = (out.title || input.topicTitle).slice(0, 200);
     const hook = out.hook || input.topicTitle;
-    const scriptText = out.script || out.summary || input.topicTitle;
+    const scriptText = input.customNotes
+      ? `${input.customNotes}\n\n${out.script || out.summary || ""}`.trim()
+      : out.script || out.summary || input.topicTitle;
     const cta = out.cta || "Simpan video ini & follow untuk edukasi trading harian! *Disclaimer: konten edukasi, bukan ajakan beli/jual.*";
     const hashtags =
       out.hashtags && out.hashtags.length > 0
@@ -387,6 +393,8 @@ export class AiService {
       durationSeconds: 20,
       contentPostId,
       videoStyle: input.videoStyle ?? "story",
+      voiceGender: input.voiceGender ?? "male",
+      enableBgm: input.enableBgm ?? true,
     });
 
     return {
@@ -401,5 +409,24 @@ export class AiService {
       isMock: genIsMock,
       provider: genProvider,
     };
+  }
+
+  async createBatchVideos(
+    actor: AuthenticatedPrincipal,
+    input: { topics: string[]; socialAccountId?: string; enableBgm?: boolean },
+  ) {
+    const items = [];
+    for (let i = 0; i < input.topics.length; i++) {
+      const topic = input.topics[i]!;
+      const res = await this.createOneClickVideo(actor, {
+        topicTitle: topic,
+        socialAccountId: input.socialAccountId,
+        videoStyle: i % 2 === 0 ? "story" : "infographic",
+        voiceGender: i % 2 === 0 ? "male" : "female",
+        enableBgm: input.enableBgm ?? true,
+      });
+      items.push(res);
+    }
+    return { queuedCount: items.length, items };
   }
 }
